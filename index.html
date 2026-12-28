@@ -1,0 +1,38 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مسجّل رحلتي مع الحروف</title>
+<style>:root{color-scheme:light dark;--bg:#eef6ff;--fg:#14305c;--a:#c92f45}@media(prefers-color-scheme:dark){:root{--bg:#101a2c;--fg:#eaf2ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:18px system-ui;text-align:center;padding:16px;max-width:560px;margin:auto}
+#w{font-size:64px;font-weight:700;margin:28px 0;min-height:1.6em;line-height:1.6}button,input{font:inherit;margin:6px;padding:12px 18px;border-radius:12px;border:2px solid var(--fg);background:transparent;color:inherit;cursor:pointer}
+.m{background:var(--a);border-color:var(--a);color:#fff;font-size:24px}progress{width:100%}</style>
+<h1>سجّل كل الكلمات</h1>
+<div id="start"><p>اختار ملف التطبيق «رحلتي مع الحروف»</p><input type="file" id="f" accept=".html"></div>
+<div id="rec" hidden><progress id="p"></progress><div id="c"></div><div id="w"></div>
+<button class="m" id="go">🎙️ ابدأ التسجيل</button><br><button id="prev">السابق</button><button id="play">اسمع</button><button id="skip">تخطّي</button><button id="stop">إيقاف مؤقت</button>
+<p>قول الكلمة، وبعدين دوس «التالي» (أو المسافة). تقدر تقف وتكمّل بعدين.</p><button id="save">⬇️ نزّل التطبيق بصوتي</button></div>
+<script>
+const $=id=>document.getElementById(id);let html,A,s0,s1,list,i=0,mr,stream,db,clips={};
+const norm=k=>k.replace(/[\u0652ـ]/g,'');
+const extra=['سَحِ','سَجِ','عَظِ','غَطِ','ضَوِيَ','رَضِيَ','طَوِيَ'];
+const tx=(m,f)=>new Promise(r=>{if(!db)return r();const q=f(db.transaction('c',m).objectStore('c'));q.onsuccess=()=>r(q.result);q.onerror=()=>r()});
+const opened=new Promise(r=>{try{const q=indexedDB.open('huroof-rec',1);q.onupgradeneeded=()=>q.result.createObjectStore('c');q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}});
+$('f').onchange=async e=>{try{html=await e.target.files[0].text();s0=html.indexOf('const A={')+8;s1=html.indexOf('"};',s0)+2;A=JSON.parse(html.slice(s0,s1));}catch(x){return alert('ده مش ملف التطبيق الصحيح')}
+await opened;const g=new Map;for(const k of [...Object.keys(A),...extra]){const n=norm(k);if(!g.has(n))g.set(n,[]);g.get(n).push(k)}list=[...g].filter(([n,ks])=>!/ [\/+] /.test(n)&&!ks.some(k=>(A[k]||'').startsWith('data:audio/mpeg;base64,SUQz')));
+for(const [n] of list){const v=await tx('readonly',o=>o.get(n));if(v)clips[n]=v}
+i=list.findIndex(([n])=>!clips[n]);if(i<0)i=0;$('start').hidden=true;$('rec').hidden=false;show()};
+function show(){const n=list[i][0];$('w').textContent=list[i][1][0];$('w').style.fontSize=n.length>14?'38px':'64px';const d=Object.keys(clips).length;$('p').max=list.length;$('p').value=d;$('c').textContent=`كلمة ${i+1} من ${list.length} — اتسجل ${d}`+(clips[n]?' ✅':'')}
+async function begin(){try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return alert('اسمح باستخدام الميكروفون، وافتح الملف في Chrome')}
+const n=list[i][0],parts=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>parts.push(e.data);
+mr.onstop=()=>{if(mr_keep){const rd=new FileReader;rd.onload=()=>{clips[n]=rd.result;tx('readwrite',o=>o.put(rd.result,n));show()};rd.readAsDataURL(new Blob(parts,{type:parts[0].type}))}};mr.start();$('go').textContent='⏺️ التالي'}
+let mr_keep=true;
+function end(keep){return new Promise(r=>{if(!mr||mr.state==='inactive')return r(false);mr_keep=keep;mr.addEventListener('stop',()=>r(true));mr.stop()})}
+let busy=false;
+async function next(){if(busy)return;busy=true;const was=await end(true);if(was){if(i<list.length-1){i++;show();await begin()}else{$('go').textContent='✅ خلصت';show()}}else await begin();busy=false}
+async function move(d){const was=await end(false);i=Math.max(0,Math.min(list.length-1,i+d));show();if(was)await begin()}
+async function pause(){await end(false);$('go').textContent='🎙️ كمّل التسجيل'}
+$('go').onclick=next;$('skip').onclick=()=>move(1);$('prev').onclick=()=>move(-1);$('stop').onclick=pause;
+$('play').onclick=async()=>{await pause();const c=clips[list[i][0]]||A[list[i][1][0]];if(c)new Audio(c).play()};
+onkeydown=e=>{if(e.code==='Space'&&list){e.preventDefault();if(!e.repeat)next()}};
+const PATCH='<scr'+'ipt>(()=>{const one=say;say=function(t,b){const p=String(t).replace(/ـ/g,"").split(/ [\\/+] /);if(p.length<2||!p.every(x=>A[x]))return one(t,b);if(muted)return;au.pause();let i=0;const step=()=>{if(i>=p.length){if(b)b.classList.remove("playing");return}au.onended=step;au.src=A[p[i++]];au.play().catch(()=>{})};if(b)b.classList.add("playing");step()}})()</scr'+'ipt>';
+$('save').onclick=async()=>{await pause();const B={...A};for(const [n,ks] of list)if(clips[n])for(const k of ks)B[k]=clips[n];
+let out=html.slice(0,s0)+JSON.stringify(B)+html.slice(s1);if(!out.includes('const one=say;')){const e=out.lastIndexOf('</body>');out=out.slice(0,e)+PATCH+out.slice(e)}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{type:'text/html'}));a.download='رحلتي_مع_الحروف_بصوتي.html';a.click()};
+</script></html>
